@@ -1,0 +1,7 @@
+%% e-TeX V2.0;2
+% MCP-local format configuration for the read-only TeX Live installation.
+% Keep US English first and selected; additional language packages are not
+% required by the LaTeX MCP smoke test or its default compilation workflow.
+
+\addlanguage {USenglish}{hyphen}{}{2}{3}
+\uselanguage {USenglish}

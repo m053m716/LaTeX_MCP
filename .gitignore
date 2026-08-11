@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Generated output from the checked-in smoke-test source.
+testdata/ieee_smoke/*.aux
+testdata/ieee_smoke/*.fdb_latexmk
+testdata/ieee_smoke/*.fls
+testdata/ieee_smoke/*.log
+testdata/ieee_smoke/*.out
+testdata/ieee_smoke/*.pdf
+testdata/ieee_smoke/*.synctex.gz

@@ -1,0 +1,9 @@
+pyproject.toml
+server.py
+latex_mcp.egg-info/PKG-INFO
+latex_mcp.egg-info/SOURCES.txt
+latex_mcp.egg-info/dependency_links.txt
+latex_mcp.egg-info/requires.txt
+latex_mcp.egg-info/top_level.txt
+tests/test_protocol.py
+tests/test_server.py

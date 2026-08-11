@@ -1,0 +1,85 @@
+from __future__ import annotations
+
+import inspect
+from pathlib import Path
+
+import pytest
+
+import server
+
+
+SMOKE_DIR = Path(__file__).parents[1] / "testdata" / "ieee_smoke"
+
+
+def test_environment_detection_uses_tex_live_2025() -> None:
+    result = server.latex_environment_impl()
+    assert result["success"] is True
+    assert result["tex_distribution"] == "TeX Live 2025"
+    assert result["binary_directory"] == r"C:\texlive\2025\bin\windows"
+    assert "TeX Live 2025" in result["pdflatex"]["version"]
+
+
+@pytest.mark.parametrize("filename", ["IEEEtran.cls", "tikz.sty"])
+def test_find_installed_file(filename: str) -> None:
+    result = server.latex_find_file_impl(filename)
+    assert result["success"] is True
+    assert result["found"] is True
+    assert result["path"].lower().startswith("c:/texlive/2025/")
+
+
+def test_find_missing_file() -> None:
+    result = server.latex_find_file_impl("definitely-not-a-real-package-9f73.sty")
+    assert result["success"] is False
+    assert result["found"] is False
+
+
+def test_rejects_option_and_shell_like_filename(monkeypatch: pytest.MonkeyPatch) -> None:
+    called = False
+
+    def fail_if_called(*args, **kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("subprocess must not run")
+
+    monkeypatch.setattr(server, "_run", fail_if_called)
+    result = server.latex_find_file_impl("--version; whoami")
+    assert result["success"] is False
+    assert called is False
+
+
+def test_invalid_project_path() -> None:
+    result = server.latex_build_impl(str(SMOKE_DIR / "does-not-exist"))
+    assert result["success"] is False
+    assert "does not resolve" in result["error"]
+
+
+def test_missing_main_tex(tmp_path: Path) -> None:
+    result = server.latex_build_impl(str(tmp_path), "missing.tex")
+    assert result["success"] is False
+    assert "does not exist" in result["error"]
+
+
+def test_path_traversal(tmp_path: Path) -> None:
+    outside = tmp_path.parent / "outside.tex"
+    outside.write_text("outside", encoding="utf-8")
+    result = server.latex_build_impl(str(tmp_path), "../outside.tex")
+    assert result["success"] is False
+    assert "escapes project_dir" in result["error"]
+
+
+def test_subprocess_is_never_shell_based() -> None:
+    source = inspect.getsource(server._run)
+    assert "shell=False" in source
+    assert "shell=True" not in source
+
+
+def test_build_and_clean_smoke_project() -> None:
+    build = server.latex_build_impl(str(SMOKE_DIR), clean_first=True)
+    assert build["success"] is True, build
+    pdf = Path(build["pdf_path"])
+    assert pdf.is_file()
+    assert pdf.stat().st_size > 0
+
+    clean = server.latex_clean_impl(str(SMOKE_DIR))
+    assert clean["success"] is True, clean
+    assert not pdf.exists()
