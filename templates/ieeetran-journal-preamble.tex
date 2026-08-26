@@ -1,0 +1,95 @@
+\documentclass[10pt,journal]{IEEEtran}
+
+% -----------------------------------------------------------------------------
+% Typography and mathematics
+% -----------------------------------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{siunitx}
+\sisetup{
+  detect-all,
+  per-mode=symbol,
+  range-phrase=--,
+  range-units=single
+}
+
+% -----------------------------------------------------------------------------
+% Tables, algorithms, figures, and links
+% -----------------------------------------------------------------------------
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{makecell}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds,shapes.geometric,
+                decorations.pathreplacing}
+\usepackage{xcolor}
+\usepackage{dblfloatfix}
+\usepackage[hidelinks]{hyperref}
+\usepackage{placeins}
+\usepackage{balance}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+% NOTE: \clip is already defined by TikZ, so the clipping operator is declared
+% under a distinct name to avoid a redefinition error.
+\DeclareMathOperator{\clipop}{clip}
+\DeclareMathOperator{\softmax}{softmax}
+
+\definecolor{streamfill}{RGB}{234,243,251}
+\definecolor{workerfill}{RGB}{239,247,238}
+\definecolor{controlfill}{RGB}{249,242,229}
+\definecolor{queuefill}{RGB}{245,245,245}
+\definecolor{outputfill}{RGB}{230,241,232}
+\definecolor{linegray}{RGB}{70,70,70}
+
+\tikzset{
+  flow/.style={
+    draw=linegray,
+    rounded corners=2pt,
+    align=center,
+    minimum height=10mm,
+    text width=24mm,
+    inner sep=3pt,
+    font=\scriptsize
+  },
+  stream/.style={flow,fill=streamfill},
+  worker/.style={flow,fill=workerfill},
+  control/.style={flow,fill=controlfill},
+  queue/.style={flow,fill=queuefill},
+  frozen/.style={flow,fill=queuefill,dashed},
+  output/.style={
+    flow,
+    fill=outputfill,
+    very thick,
+    text width=31mm,
+    minimum height=12mm,
+    font=\scriptsize\bfseries
+  },
+  decision/.style={
+    diamond,
+    draw=linegray,
+    fill=queuefill,
+    align=center,
+    aspect=2.4,
+    inner sep=1pt,
+    font=\tiny
+  },
+  op/.style={
+    circle,
+    draw=linegray,
+    fill=white,
+    inner sep=0.4pt,
+    minimum size=4.4mm,
+    font=\scriptsize
+  },
+  arrow/.style={-{Latex[length=2.1mm]},semithick,draw=linegray},
+  feedback/.style={-{Latex[length=2.1mm]},semithick,dashed,draw=linegray},
+  tag/.style={font=\tiny,inner sep=1pt,fill=white}
+}
+
+\setlength{\emergencystretch}{2em}

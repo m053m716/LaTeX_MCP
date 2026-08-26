@@ -1,9 +1,0 @@
-Metadata-Version: 2.4
-Name: latex-mcp
-Version: 0.1.0
-Summary: Local stdio MCP server for a pinned Windows TeX Live 2025 toolchain
-Requires-Python: >=3.11
-Description-Content-Type: text/markdown
-Requires-Dist: mcp==1.29.0
-Provides-Extra: test
-Requires-Dist: pytest==8.4.2; extra == "test"

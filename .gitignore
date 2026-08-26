@@ -2,11 +2,14 @@
 __pycache__/
 .pytest_cache/
 *.pyc
+*.egg-info/
+build/
 
 # Generated output from the checked-in smoke-test source.
 testdata/ieee_smoke/*.aux
 testdata/ieee_smoke/*.fdb_latexmk
 testdata/ieee_smoke/*.fls
+testdata/ieee_smoke/pdflatex*.fls
 testdata/ieee_smoke/*.log
 testdata/ieee_smoke/*.out
 testdata/ieee_smoke/*.pdf

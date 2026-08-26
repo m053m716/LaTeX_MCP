@@ -1,0 +1,140 @@
+# LaTeX MCP
+
+LaTeX MCP is a local stdio Model Context Protocol server for compiling and inspecting LaTeX projects with this machine's TeX Live 2025 installation. It is intended for Claude Code and OpenAI Codex in VS Code, but any MCP client that supports local stdio servers can use it.
+
+The server always invokes binaries under `C:\texlive\2025\bin\windows`; it does not trust the caller's `PATH`, cannot fall through to MiKTeX, never enables shell escape, and does not expose package installation.
+
+## Architecture
+
+```text
+VS Code client
+  -> .venv\Scripts\python.exe server.py (MCP over stdio)
+     -> C:\tools\latex\build-latex.ps1
+        -> C:\texlive\2025\bin\windows\latexmk.exe
+           -> C:\texlive\2025\bin\windows\pdflatex.exe
+```
+
+The MCP repository owns the protocol surface, tests, and an MCP-local minimal English format configuration. TeX Live is a machine dependency. The PowerShell wrapper remains the canonical low-level build entry point.
+
+Manuscript repositories do not need copies of `server.py`, `.venv`, or this repository. Tools accept an explicit absolute `project_dir`, so the MCP server process does not need to start in the manuscript workspace. If `project_dir` is empty, `CLAUDE_PROJECT_DIR` is used when available.
+
+## Prerequisites and setup
+
+- Windows 11 x64.
+- Python 3.11 or newer; this installation uses Python 3.12.10.
+- TeX Live 2025 at `C:\texlive\2025`.
+- Build wrapper at `C:\tools\latex\build-latex.ps1`.
+
+Create or refresh the isolated environment from this repository:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install ".[test]"
+```
+
+Dependencies are pinned in `pyproject.toml`; no global Python install is required. The current MCP SDK pin is `mcp==2.0.0` and the test pin is `pytest==8.4.2`.
+
+This machine's protected TeX Live tree does not contain a writable `texmf-dist\ls-R` filename database. The server handles that state by configuring read-only Kpathsea disk searches and user-scoped formats/maps. The MCP-local `texmf` directory supplies a minimal US-English format configuration; it does not change manuscript sources.
+
+## Tools
+
+| Tool | Arguments | Result and behavior |
+| --- | --- | --- |
+| `latex_environment` | None | Reports exact TeX Live roots, binary paths, versions, BibTeX/Biber availability, wrapper availability, and filename-database state. |
+| `latex_find_file` | `filename` | Resolves a simple TeX filename using the explicit TeX Live `kpsewhich.exe`; paths and option-like input are rejected. |
+| `latex_build` | `project_dir`, `main_tex="main.tex"`, `clean_first=false` | Runs the known wrapper with pdfLaTeX/LatexMk, noninteractive file/line errors, halt-on-error, SyncTeX, and no shell escape. Output is bounded; the full `.log` remains beside the manuscript. |
+| `latex_clean` | `project_dir`, `main_tex="main.tex"` | Runs LatexMk `-C` for the selected main file and removes only standard generated products. |
+
+`main_tex` must resolve to a `.tex` file inside `project_dir`. Absolute paths, option-like names, missing files, and traversal outside the project are rejected. Subprocesses use argument arrays with `shell=False`.
+
+## Resources
+
+| URI | MIME type | Purpose |
+| --- | --- | --- |
+| `latex://templates/ieeetran-journal-preamble.tex` | `text/x-tex` | Preferred baseline preamble for new 10-point IEEEtran journal manuscripts, including the documented mathematics, units, table, algorithm, TikZ, float, link, and balancing setup. |
+
+Discover the template with MCP `resources/list` and fetch its text with `resources/read`. It is a starting point: add manuscript-specific packages after reviewing compatibility, and let repository or venue requirements override it. The resource ends before title metadata and `\\begin{document}`, so callers can append a project-specific body. Existing documents are not automatically rewritten to use it.
+
+## Development and tests
+
+Launch the stdio server directly:
+
+```powershell
+C:\MyRepos\Python\LaTeX_MCP\.venv\Scripts\python.exe C:\MyRepos\Python\LaTeX_MCP\server.py
+```
+
+The terminal appears idle because it is waiting for MCP JSON-RPC on stdin. Diagnostics go to stderr; stdout is reserved for the protocol.
+
+Run all automated unit, integration, and stdio protocol tests:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+The realistic IEEE smoke source is `testdata\ieee_smoke\main.tex`. Tests compile it with IEEEtran, algorithms, TikZ, siunitx, microtype, and the rest of the documented package stack, confirm PDF creation, and clean the generated output.
+
+## Claude Code registration
+
+[Claude Code's MCP documentation](https://code.claude.com/docs/en/mcp) specifies that user-scoped MCP servers are stored at `%USERPROFILE%\.claude.json`. The `latex` entry belongs under the top-level `mcpServers` object:
+
+```json
+{
+  "type": "stdio",
+  "command": "C:\\MyRepos\\Python\\LaTeX_MCP\\.venv\\Scripts\\python.exe",
+  "args": [
+    "C:\\MyRepos\\Python\\LaTeX_MCP\\server.py"
+  ]
+}
+```
+
+This is user scope, so it is available in every Claude Code project. After configuration changes, reload the Claude Code VS Code session, open `/mcp` or the MCP management UI, and confirm that `latex` is connected and exposes four tools. The standalone `claude` CLI is not required.
+
+## Codex registration
+
+[OpenAI's MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) specifies that the Codex IDE extension and CLI share `%USERPROFILE%\.codex\config.toml`. The user-level entry is:
+
+```toml
+[mcp_servers.latex]
+command = "C:\\MyRepos\\Python\\LaTeX_MCP\\.venv\\Scripts\\python.exe"
+args = ["C:\\MyRepos\\Python\\LaTeX_MCP\\server.py"]
+cwd = "C:\\MyRepos\\Python\\LaTeX_MCP"
+startup_timeout_sec = 15
+tool_timeout_sec = 300
+enabled = true
+```
+
+In VS Code, open the Codex gear menu, select **MCP servers**, and restart the extension after configuration changes. Confirm that `latex` is enabled and connected. Codex's official documentation states that the IDE extension and CLI share `config.toml`; the standalone CLI is not required for normal extension use.
+
+## Example agent requests
+
+For guidance on selectively turning substantive implementation concepts into repository-local technical notes, see [the technical manuscript workflow](docs/technical-manuscript-workflow.md).
+
+From any unrelated manuscript repository, ask:
+
+> Use the latex MCP server to compile the manuscript in the current workspace. Find the main TeX file, compile it, inspect any errors, fix the errors, and recompile until the build succeeds.
+
+For a precise call, provide the project path:
+
+```text
+Use latex_build with project_dir="C:\MyRepos\Papers\MyPaper" and main_tex="main.tex".
+```
+
+## Troubleshooting
+
+- Call `latex_environment` first. Its `pdflatex.path` must be `C:\texlive\2025\bin\windows\pdflatex.exe`, and its version must contain `TeX Live 2025`. A MiKTeX path or version indicates that execution did not come through this server.
+- Use `latex_find_file("package.sty")` to distinguish a missing TeX package from a manuscript error. Package installation is intentionally not an MCP tool; maintain TeX Live separately with deliberate `tlmgr` administration.
+- Review the returned error summary, then open the complete `.log` at the returned `log_path`. MCP responses intentionally truncate large process output.
+- A normal warning that shell escape is disabled confirms the intended security policy. Documents that require external shell commands must use a separately reviewed workflow.
+- If a client shows the server as disconnected, verify both absolute registered paths, run the test suite, then reload the relevant VS Code extension. Editing a configuration file alone does not prove extension connectivity.
+- The TeX Live tree on this machine is read-only and uses per-user formats/maps. After changing TeX Live format sources or font packages, rerun the appropriate user maintenance (`fmtutil-user` or `updmap-user`) before rebuilding.
+
+## Updating
+
+Pull or edit this single repository, activate no global environment, and run:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --upgrade ".[test]"
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+The Claude and Codex registrations use stable absolute paths into this repository, so routine server updates do not require copying files or duplicating configuration in manuscript repositories.

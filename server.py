@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 
 
 TEX_LIVE_ROOT = Path(r"C:\texlive\2025")
@@ -22,16 +22,37 @@ BIBER = TEX_BIN / "biber.exe"
 BUILD_WRAPPER = Path(r"C:\tools\latex\build-latex.ps1")
 POWERSHELL = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
 SUPPORT_TEXMF = Path(__file__).resolve().parent / "texmf"
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+IEEE_JOURNAL_PREAMBLE = TEMPLATES_DIR / "ieeetran-journal-preamble.tex"
 
 PROCESS_TIMEOUT_SECONDS = 300
 MAX_OUTPUT_CHARS = 16_000
 MAX_LOG_CHARS = 128_000
 SAFE_FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+@-]*$")
 
+SERVER_INSTRUCTIONS = (
+    "Use this server for LaTeX compilation, validation, package lookup, and technical manuscript workflows. "
+    "For repositories with substantive mathematical, algorithmic, geometric, signal-processing, control, "
+    "or related technical concepts, it can support an implementation-derived synthesis in the repository-local "
+    "manuscript/ directory. Agent judgment determines when such a manuscript is warranted; the server does not "
+    "create one automatically. Coordinate with the graphviz MCP server for state/data-flow and architecture "
+    "diagrams when available. For new IEEEtran journal manuscripts, use the "
+    "latex://templates/ieeetran-journal-preamble.tex resource as the preferred starting point unless repository "
+    "or venue guidance overrides it; do not retrofit existing documents solely because the resource exists. "
+    "Builds use the pinned TeX Live 2025 installation, require an explicit project "
+    "directory, and always disable shell escape."
+)
+
 
 def _tex_env() -> dict[str, str]:
     """Return an environment that always selects TeX Live 2025."""
     env = os.environ.copy()
+    if not env.get("SystemRoot"):
+        env["SystemRoot"] = r"C:\Windows"
+    if not env.get("WINDIR"):
+        # TeX Live's Windows runscript.tlu uses WINDIR unconditionally when
+        # constructing Ghostscript's font path. Some MCP hosts omit it.
+        env["WINDIR"] = env["SystemRoot"]
     env["PATH"] = str(TEX_BIN) + os.pathsep + env.get("PATH", "")
 
     # This installation is read-only and may lack its root ls-R database.
@@ -341,13 +362,28 @@ def latex_clean_impl(project_dir: str, main_tex: str = "main.tex") -> dict[str, 
     }
 
 
-mcp = FastMCP(
+mcp = MCPServer(
     "latex",
-    instructions=(
-        "Compile and inspect LaTeX projects with the pinned TeX Live 2025 installation. "
-        "Build and clean only explicit project directories; shell escape is always disabled."
-    ),
+    version="0.2.0",
+    instructions=SERVER_INSTRUCTIONS,
 )
+
+
+def ieeetran_journal_preamble_impl() -> str:
+    """Return the checked-in preferred IEEEtran journal preamble."""
+    return IEEE_JOURNAL_PREAMBLE.read_text(encoding="utf-8")
+
+
+@mcp.resource(
+    "latex://templates/ieeetran-journal-preamble.tex",
+    name="ieeetran_journal_preamble",
+    title="Preferred IEEEtran journal preamble",
+    description="Preferred baseline for new IEEEtran journal manuscripts; extend it for repository and venue needs.",
+    mime_type="text/x-tex",
+)
+def ieeetran_journal_preamble() -> str:
+    """Read the preferred IEEEtran journal preamble template."""
+    return ieeetran_journal_preamble_impl()
 
 
 @mcp.tool()

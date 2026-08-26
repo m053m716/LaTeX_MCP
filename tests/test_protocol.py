@@ -23,9 +23,16 @@ def test_stdio_initialize_list_and_call() -> None:
         },
         {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+        {"jsonrpc": "2.0", "id": 3, "method": "resources/list", "params": {}},
         {
             "jsonrpc": "2.0",
-            "id": 3,
+            "id": 4,
+            "method": "resources/read",
+            "params": {"uri": "latex://templates/ieeetran-journal-preamble.tex"},
+        },
+        {
+            "jsonrpc": "2.0",
+            "id": 5,
             "method": "tools/call",
             "params": {"name": "latex_environment", "arguments": {}},
         },
@@ -61,8 +68,23 @@ def test_stdio_initialize_list_and_call() -> None:
     assert return_code == 0, stderr
 
     assert responses[1]["result"]["serverInfo"]["name"] == "latex"
+    instructions = responses[1]["result"]["instructions"]
+    assert "technical manuscript workflows" in instructions
+    assert "graphviz MCP server" in instructions
     names = {tool["name"] for tool in responses[2]["result"]["tools"]}
     assert names == {"latex_environment", "latex_find_file", "latex_build", "latex_clean"}
-    structured = responses[3]["result"]["structuredContent"]
+    resources = responses[3]["result"]["resources"]
+    template = next(
+        resource
+        for resource in resources
+        if resource["uri"] == "latex://templates/ieeetran-journal-preamble.tex"
+    )
+    assert template["name"] == "ieeetran_journal_preamble"
+    assert template["mimeType"] == "text/x-tex"
+    contents = responses[4]["result"]["contents"]
+    assert contents[0]["uri"] == "latex://templates/ieeetran-journal-preamble.tex"
+    assert contents[0]["mimeType"] == "text/x-tex"
+    assert r"\documentclass[10pt,journal]{IEEEtran}" in contents[0]["text"]
+    structured = responses[5]["result"]["structuredContent"]
     assert structured["success"] is True
     assert structured["tex_distribution"] == "TeX Live 2025"

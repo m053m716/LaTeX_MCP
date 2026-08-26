@@ -1,0 +1,26 @@
+digraph technical_manuscript_workflow {
+    graph [rankdir=LR, bgcolor="transparent", pad=0.2, nodesep=0.45, ranksep=0.65];
+    node [shape=box, style="rounded,filled", fillcolor="#f7f9fc", color="#52606d", fontname="Arial"];
+    edge [color="#52606d", fontname="Arial", fontsize=10];
+
+    implementation [label="Implementation\n+ tests + configuration"];
+    validation [label="Implement and validate"];
+    assessment [shape=diamond, label="Substantive concept\nbenefits from formal synthesis?"];
+    complete [label="Complete engineering task"];
+    synthesis [label="Implementation-derived\ntechnical synthesis"];
+    latex_source [label="manuscript/**/*.tex"];
+    dot_source [label="manuscript/**/*.dot"];
+    graphviz [label="graphviz MCP\nrender + validate"];
+    latex [label="latex MCP\nbuild + validate"];
+    figures [label="SVG/PDF figures"];
+    manuscript [label="Compiled manuscript"];
+
+    implementation -> validation -> assessment;
+    assessment -> complete [label="no"];
+    assessment -> synthesis [label="yes"];
+    synthesis -> latex_source;
+    synthesis -> dot_source [label="state/data/architecture"];
+    dot_source -> graphviz -> figures -> latex_source;
+    latex_source -> latex -> manuscript;
+    manuscript -> complete;
+}

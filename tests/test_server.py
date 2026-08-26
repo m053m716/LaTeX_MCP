@@ -9,6 +9,27 @@ import server
 
 
 SMOKE_DIR = Path(__file__).parents[1] / "testdata" / "ieee_smoke"
+TEMPLATE_PATH = Path(__file__).parents[1] / "templates" / "ieeetran-journal-preamble.tex"
+
+
+def test_server_instructions_describe_selective_manuscript_workflow() -> None:
+    instructions = server.SERVER_INSTRUCTIONS
+    assert "technical manuscript workflows" in instructions
+    assert "implementation-derived synthesis" in instructions
+    assert "repository-local manuscript/" in instructions
+    assert "graphviz MCP server" in instructions
+    assert "does not create one automatically" in instructions
+    assert "latex://templates/ieeetran-journal-preamble.tex" in instructions
+
+
+def test_ieeetran_preamble_resource_matches_checked_in_template() -> None:
+    text = server.ieeetran_journal_preamble_impl()
+    assert text == TEMPLATE_PATH.read_text(encoding="utf-8")
+    assert r"\documentclass[10pt,journal]{IEEEtran}" in text
+    assert r"\usepackage{siunitx}" in text
+    assert r"\usetikzlibrary" in text
+    assert r"\DeclareMathOperator{\clipop}{clip}" in text
+    assert r"\begin{document}" not in text
 
 
 def test_environment_detection_uses_tex_live_2025() -> None:
@@ -17,6 +38,15 @@ def test_environment_detection_uses_tex_live_2025() -> None:
     assert result["tex_distribution"] == "TeX Live 2025"
     assert result["binary_directory"] == r"C:\texlive\2025\bin\windows"
     assert "TeX Live 2025" in result["pdflatex"]["version"]
+
+
+def test_tex_environment_restores_windir_for_tex_live_launcher(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("WINDIR", raising=False)
+    monkeypatch.setenv("SystemRoot", r"C:\Windows")
+    env = server._tex_env()
+    assert env["WINDIR"] == r"C:\Windows"
 
 
 @pytest.mark.parametrize("filename", ["IEEEtran.cls", "tikz.sty"])
@@ -74,6 +104,8 @@ def test_subprocess_is_never_shell_based() -> None:
 
 
 def test_build_and_clean_smoke_project() -> None:
+    smoke_source = (SMOKE_DIR / "main.tex").read_text(encoding="utf-8")
+    assert r"\input{../../templates/ieeetran-journal-preamble.tex}" in smoke_source
     build = server.latex_build_impl(str(SMOKE_DIR), clean_first=True)
     assert build["success"] is True, build
     pdf = Path(build["pdf_path"])
