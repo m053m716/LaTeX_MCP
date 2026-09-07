@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "latex-mcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "Local stdio MCP server for a pinned Windows TeX Live 2025 toolchain"
 readme = "README.md"
 requires-python = ">=3.11"
