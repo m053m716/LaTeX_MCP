@@ -25,6 +25,99 @@ Manuscript repositories do not need copies of `server.py`, `.venv`, or this repo
 - TeX Live 2025 at `C:\texlive\2025`.
 - Build wrapper at `C:\tools\latex\build-latex.ps1`.
 
+### TeX Live 2025
+On Windows 11 if you don't have it yet, you can follow these steps from admin powershell:  
+1. Install/update git
+```powershell
+winget install --id Git.Git -e
+```
+2. Install/update Python 3.12
+```powershell
+winget install --id Python.Python.3.12 -e
+```
+3. Install/update cURL
+```powershell
+winget install --id cURL.cURL -e
+```
+4. Use `cURL` to install TeX Live 2025 installer/follow instructions thereafter:  
+```powershell
+$repo = "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final"
+$installer = "$env:TEMP\install-tl-2025.exe"
+
+curl.exe -L "$repo/install-tl-windows.exe" -o "$installer"
+
+& $installer -repository $repo
+```
+In the TeX Live installer, select Advanced and configure:
+
+Scheme:              small
+Installation root:   C:\texlive\2025
+Default paper size:  Letter
+
+Source and documentation installation can also be disabled if you want to minimize the installation size.
+
+Complete the TeX Live installation. 
+
+5. Install the additional packages required by LaTeX_MCP  
+After the base installation succeeds:
+```powershell
+$tlmgr = "C:\texlive\2025\bin\windows\tlmgr.bat"
+
+& $tlmgr --repository $repo install `
+    ieeetran `
+    latexmk `
+    microtype `
+    amsmath `
+    amsfonts `
+    mathtools `
+    siunitx `
+    booktabs `
+    tools `
+    makecell `
+    algorithms `
+    algorithmicx `
+    pgf `
+    xcolor `
+    dblfloatfix `
+    hyperref `
+    placeins `
+    preprint `
+    cm-super
+```
+tlmgr automatically resolves and installs dependencies required by these packages.
+
+6. Verify the installation
+```powershell
+$bin = "C:\texlive\2025\bin\windows"
+
+& "$bin\pdflatex.exe" --version
+& "$bin\latexmk.exe" --version
+& "$bin\tlmgr.bat" --version
+& "$bin\kpsewhich.exe" IEEEtran.cls
+& "$bin\kpsewhich.exe" tikz.sty
+& "$bin\kpsewhich.exe" siunitx.sty
+& "$bin\kpsewhich.exe" algpseudocode.sty
+```
+Verify the default paper configuration with:
+```powershell
+& "$bin\tlmgr.bat" paper
+```
+If necessary, explicitly set Letter afterward:
+```powershell
+& "$bin\tlmgr.bat" paper letter
+```
+The resulting installation should reside at:
+```powershell
+C:\texlive\2025
+```
+and the executables used by LaTeX_MCP should come explicitly from:
+```powershell
+C:\texlive\2025\bin\windows
+```
+rather than from MiKTeX or another TeX distribution on PATH.
+
+## Installation from Repo
+
 Create or refresh the isolated environment from this repository:
 
 ```powershell
