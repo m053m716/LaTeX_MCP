@@ -4,13 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "latex-mcp"
-version = "0.2.1"
+version = "0.3.0"
 description = "Local stdio MCP server for a pinned Windows TeX Live 2025 toolchain"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "mcp==2.0.0",
 ]
+
+[project.scripts]
+latex-mcp = "server:main"
+latex-mcp-vscode = "latex_mcp_vscode:main"
+latex-mcp-install = "latex_mcp_install:main"
 
 [project.optional-dependencies]
 test = [
@@ -22,4 +27,10 @@ testpaths = ["tests"]
 addopts = "-ra"
 
 [tool.setuptools]
-py-modules = ["server"]
+py-modules = [
+    "server",
+    "latex_mcp_config",
+    "latex_mcp_docs",
+    "latex_mcp_vscode",
+    "latex_mcp_install",
+]

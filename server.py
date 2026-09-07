@@ -410,5 +410,10 @@ def latex_clean(project_dir: str = "", main_tex: str = "main.tex") -> dict[str, 
     return latex_clean_impl(project_dir, main_tex)
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Console entry point: run the stdio MCP server."""
     mcp.run(transport="stdio")
+
+
+if __name__ == "__main__":
+    main()

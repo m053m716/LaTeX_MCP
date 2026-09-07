@@ -34,6 +34,20 @@ python -m venv .venv
 
 Dependencies are pinned in `pyproject.toml`; no global Python install is required. The current MCP SDK pin is `mcp==2.0.0` and the test pin is `pytest==8.4.2`.
 
+An editable install also exposes helper console scripts for registration:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e .
+```
+
+| Script | Scope | Purpose |
+| --- | --- | --- |
+| `latex-mcp` | — | Run the stdio MCP server (same as invoking `server.py`). |
+| `latex-mcp-vscode` | Project | Generate project-local config for one VS Code repository. |
+| `latex-mcp-install` | User | Register the server in the global user Claude and Codex config. |
+
+Both registration scripts resolve this repository's `.venv` interpreter and `server.py` automatically (override with `--python` / `--server`), and every file they touch is reconciled in place: an existing `latex` entry is replaced rather than duplicated. Pass `--dry-run` to preview.
+
 This machine's protected TeX Live tree does not contain a writable `texmf-dist\ls-R` filename database. The server handles that state by configuring read-only Kpathsea disk searches and user-scoped formats/maps. The MCP-local `texmf` directory supplies a minimal US-English format configuration; it does not change manuscript sources.
 
 ## Tools
@@ -73,7 +87,39 @@ Run all automated unit, integration, and stdio protocol tests:
 
 The realistic IEEE smoke source is `testdata\ieee_smoke\main.tex`. Tests compile it with IEEEtran, algorithms, TikZ, siunitx, microtype, and the rest of the documented package stack, confirm PDF creation, and clean the generated output.
 
-## Claude Code registration
+## Registration
+
+### Project scope (one repository)
+
+Run the generator from inside the repository you want to configure, or pass its path:
+
+```powershell
+latex-mcp-vscode              # configures the current directory
+latex-mcp-vscode C:\MyRepos\Papers\MyPaper
+```
+
+It reconciles these local artifacts, upserting a single `latex` entry into each:
+
+| File | Client |
+| --- | --- |
+| `.mcp.json` | Claude Code (project scope) |
+| `.codex\config.toml` | Codex (project-local) |
+| `.vscode\mcp.json` | VS Code native MCP client |
+| `.gitignore` | Ignores the machine-specific local config above |
+| `AGENTS.md` | Agent usage guidance and preferred IEEE style (managed block) |
+| `LATEX_MCP.md` | Human note describing what was generated and how to verify |
+
+### User scope (every project)
+
+To register the server for all projects at once:
+
+```powershell
+latex-mcp-install
+```
+
+It upserts the `latex` entry into `%USERPROFILE%\.claude.json` (`mcpServers`) and `%USERPROFILE%\.codex\config.toml` (`[mcp_servers.latex]`), preserving unrelated servers and settings.
+
+## Claude Code registration (manual reference)
 
 [Claude Code's MCP documentation](https://code.claude.com/docs/en/mcp) specifies that user-scoped MCP servers are stored at `%USERPROFILE%\.claude.json`. The `latex` entry belongs under the top-level `mcpServers` object:
 
@@ -89,7 +135,7 @@ The realistic IEEE smoke source is `testdata\ieee_smoke\main.tex`. Tests compile
 
 This is user scope, so it is available in every Claude Code project. After configuration changes, reload the Claude Code VS Code session, open `/mcp` or the MCP management UI, and confirm that `latex` is connected and exposes four tools. The standalone `claude` CLI is not required.
 
-## Codex registration
+## Codex registration (manual reference)
 
 [OpenAI's MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) specifies that the Codex IDE extension and CLI share `%USERPROFILE%\.codex\config.toml`. The user-level entry is:
 
@@ -138,3 +184,42 @@ Pull or edit this single repository, activate no global environment, and run:
 ```
 
 The Claude and Codex registrations use stable absolute paths into this repository, so routine server updates do not require copying files or duplicating configuration in manuscript repositories.
+
+<!-- handoff-mcp:begin (managed by `handoff-mcp init --vscode`) -->
+## Handoff MCP — session memory for agents
+
+This repo has the `handoff` MCP server configured (see `.mcp.json` /
+`.codex/config.toml`). It is a durable, project-scoped place to leave
+breadcrumbs between sessions. Use it instead of re-deriving context.
+
+**At the start of a session**, call `handoff_list` to reload where prior work
+stopped and what to do next, and `todo_list` for outstanding next steps. This is
+cheaper and more reliable than re-reading the whole transcript.
+
+**While working**, when you find something that must be done but is not the
+current focus, call `todo_add` rather than holding it in the conversation.
+
+**When context gets heavy** (stale greps, large logs, finished sub-tasks pile
+up), call `context_report`, then `context_compact` — it returns a
+summarise-then-handoff procedure and can persist the summary as a handoff in one
+call.
+
+**At the end of a work chunk**, call `handoff_add` with a summary, next steps,
+and the few key facts (file paths, decisions, gotchas) the next worker needs. A
+fresh session can then resume from `handoff_list` alone.
+
+**Close the loop** with `todo_update` (done/dropped) and `handoff_resolve` so
+the open lists stay a true worklist.
+
+| Tool | Use it to |
+| --- | --- |
+| `handoff_list` | Reload breadcrumbs at session start. |
+| `handoff_add` | Record where you stopped and what is next. |
+| `handoff_resolve` | Mark a handoff done. |
+| `todo_add` / `todo_list` / `todo_update` | Track next-step TODOs. |
+| `project_status` | Counts of open todos and handoffs. |
+| `context_report` / `context_compact` | Notice and shrink a bloated context window. |
+
+Every tool is scoped to this project only; there is no way to reach another
+project's data. Full reference: `docs/TOOL_GUIDE.md`.
+<!-- handoff-mcp:end -->

@@ -14,3 +14,9 @@ testdata/ieee_smoke/*.log
 testdata/ieee_smoke/*.out
 testdata/ieee_smoke/*.pdf
 testdata/ieee_smoke/*.synctex.gz
+
+# Agentic workflow files
+.mcp.json
+.claude
+.codex
+.vscode
