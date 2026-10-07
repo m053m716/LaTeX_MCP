@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -216,18 +217,62 @@ def _dump_toml(data: dict[str, Any]) -> str:
     return text + "\n" if text else ""
 
 
+def _toml_server_block(entry: dict[str, Any]) -> str:
+    """Render the managed LaTeX server table for text-preserving updates."""
+    lines = [
+        "[mcp_servers.latex]",
+        f"command = {_toml_value(entry['command'])}",
+        f"args = {_toml_value(entry['args'])}",
+        f"cwd = {_toml_value(entry['cwd'])}",
+        f"startup_timeout_sec = {_toml_value(entry['startup_timeout_sec'])}",
+        f"tool_timeout_sec = {_toml_value(entry['tool_timeout_sec'])}",
+        f"enabled = {_toml_value(entry['enabled'])}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _strip_toml_table(text: str, header: str) -> str:
+    """Remove one table while preserving all other source text."""
+    pattern = re.compile(
+        r"(?m)^\[" + re.escape(header) + r"\][^\n]*\n"
+        r"(?:(?!^\[).*(?:\n|$))*"
+    )
+    return pattern.sub("", text)
+
+
+def _upsert_legacy_toml(path: Path, original: str, entry: dict[str, Any]) -> bool:
+    """Upsert into a Codex file containing a legacy multiline inline table."""
+    remainder = _strip_toml_table(original, "mcp_servers.latex").rstrip()
+    block = _toml_server_block(entry)
+    rendered = remainder + "\n\n" + block if remainder else block
+    if original == rendered:
+        return False
+    print(
+        f"warning: {path} uses a legacy multiline TOML inline table; preserving it "
+        "and adding [mcp_servers.latex]",
+        file=sys.stderr,
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(rendered, encoding="utf-8")
+    return True
+
+
 def upsert_toml_server(path: Path, entry: dict[str, Any]) -> bool:
     """Merge ``entry`` under ``[mcp_servers.latex]`` in a TOML file.
 
     Returns True if the file changed. Existing unrelated tables and keys are
     preserved; only the ``latex`` server table is replaced.
     """
+    original = path.read_text(encoding="utf-8") if path.is_file() else ""
     if path.is_file():
-        raw = path.read_bytes()
         try:
-            data = tomllib.loads(raw.decode("utf-8"))
-        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+            data = tomllib.loads(original)
+        except tomllib.TOMLDecodeError as exc:
+            if re.search(r"=\s*\{\s*\n", original):
+                return _upsert_legacy_toml(path, original, entry)
             raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
+        except UnicodeDecodeError as exc:
+            raise ConfigError(f"{path} is not valid UTF-8: {exc}") from exc
     else:
         data = {}
     servers = data.get("mcp_servers")

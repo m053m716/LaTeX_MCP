@@ -80,6 +80,26 @@ def test_toml_upsert_is_idempotent(tmp_path: Path) -> None:
     assert cfg.upsert_toml_server(path, entry) is False
 
 
+def test_toml_upsert_preserves_legacy_multiline_inline_table(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[mcp_servers.mudra]\n'
+        'url = "https://mcp.example/mcp"\n'
+        'env_http_headers = {\n'
+        '  "X-Client" = "client"\n'
+        '  "X-Secret" = "secret"\n'
+        '}\n',
+        encoding="utf-8",
+    )
+
+    entry = cfg.codex_entry(PY, SRV, CWD)
+    assert cfg.upsert_toml_server(path, entry) is True
+    text = path.read_text(encoding="utf-8")
+    assert 'env_http_headers = {\n' in text
+    assert "[mcp_servers.latex]" in text
+    assert cfg.upsert_toml_server(path, entry) is False
+
+
 def test_toml_output_has_no_empty_supertable_header(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     cfg.upsert_toml_server(path, cfg.codex_entry(PY, SRV, CWD))
