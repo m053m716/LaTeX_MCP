@@ -63,8 +63,16 @@ def resolve_python(python: str | None = None) -> Path:
     if python:
         candidates.append(Path(python).expanduser())
     else:
-        venv_python = repo_root() / ".venv" / "Scripts" / "python.exe"
-        candidates.append(venv_python)
+        # A virtual environment uses Scripts/python.exe on Windows and
+        # bin/python on POSIX (including macOS). Keep both fallbacks so a
+        # copied configuration remains diagnosable if it is run elsewhere.
+        venv_root = repo_root() / ".venv"
+        if os.name == "nt":
+            candidates.append(venv_root / "Scripts" / "python.exe")
+            candidates.append(venv_root / "bin" / "python")
+        else:
+            candidates.append(venv_root / "bin" / "python")
+            candidates.append(venv_root / "Scripts" / "python.exe")
         candidates.append(Path(sys.executable))
     for candidate in candidates:
         try:
@@ -75,7 +83,8 @@ def resolve_python(python: str | None = None) -> Path:
             return resolved
     raise ConfigError(
         "could not resolve a Python interpreter; pass --python with the path "
-        "to this repository's .venv\\Scripts\\python.exe"
+        "to this repository's .venv interpreter (bin/python on macOS, "
+        "Scripts\\python.exe on Windows)"
     )
 
 

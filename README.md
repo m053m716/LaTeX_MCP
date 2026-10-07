@@ -1,31 +1,50 @@
 # LaTeX MCP
 
-LaTeX MCP is a local stdio Model Context Protocol server for compiling and inspecting LaTeX projects with this machine's TeX Live 2025 installation. It is intended for Claude Code and OpenAI Codex in VS Code, but any MCP client that supports local stdio servers can use it.
+LaTeX MCP is a local stdio Model Context Protocol server for compiling and inspecting LaTeX projects with TeX Live on Windows or MacTeX on macOS. It is intended for Claude Code and OpenAI Codex in VS Code, but any MCP client that supports local stdio servers can use it.
 
-The server always invokes binaries under `C:\texlive\2025\bin\windows`; it does not trust the caller's `PATH`, cannot fall through to MiKTeX, never enables shell escape, and does not expose package installation.
+The server selects the platform's explicit TeX installation: `C:\texlive\2025\bin\windows` on Windows and `/Library/TeX/texbin` from MacTeX on macOS. It never enables shell escape and does not expose package installation.
 
 ## Architecture
 
 ```text
 VS Code client
-  -> .venv\Scripts\python.exe server.py (MCP over stdio)
-     -> C:\tools\latex\build-latex.ps1
-        -> C:\texlive\2025\bin\windows\latexmk.exe
-           -> C:\texlive\2025\bin\windows\pdflatex.exe
+  -> platform virtualenv Python server.py (MCP over stdio)
+     -> Windows: build-latex.ps1 -> TeX Live latexmk/pdflatex
+     -> macOS:   MacTeX latexmk/pdflatex
 ```
 
-The MCP repository owns the protocol surface, tests, and an MCP-local minimal English format configuration. TeX Live is a machine dependency. The PowerShell wrapper remains the canonical low-level build entry point.
+The MCP repository owns the protocol surface, tests, and an MCP-local minimal English format configuration. TeX Live/MacTeX is a machine dependency. The PowerShell wrapper remains the Windows low-level build entry point; macOS invokes MacTeX's `latexmk` directly.
 
 Manuscript repositories do not need copies of `server.py`, `.venv`, or this repository. Tools accept an explicit absolute `project_dir`, so the MCP server process does not need to start in the manuscript workspace. If `project_dir` is empty, `CLAUDE_PROJECT_DIR` is used when available.
 
 ## Prerequisites and setup
 
-- Windows 11 x64.
-- Python 3.11 or newer; this installation uses Python 3.12.10.
-- TeX Live 2025 at `C:\texlive\2025`.
-- Build wrapper at `C:\tools\latex\build-latex.ps1`.
+- Python 3.11 or newer.
+- Windows: TeX Live 2025 at `C:\texlive\2025` and the build wrapper at `C:\tools\latex\build-latex.ps1`.
+- macOS: MacTeX installed through Homebrew; its command-line tools must be available at `/Library/TeX/texbin`.
 
-### TeX Live 2025
+### macOS
+
+Install Python, MacTeX, and the MCP package with:
+
+```bash
+brew install python
+brew install --cask mactex
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[test]"
+```
+
+MacTeX provides `pdflatex`, `latexmk`, `kpsewhich`, `bibtex`, `biber`, and `tlmgr` through `/Library/TeX/texbin`. Verify the installation before registering the MCP server:
+
+```bash
+/Library/TeX/texbin/pdflatex --version
+/Library/TeX/texbin/latexmk --version
+/Library/TeX/texbin/kpsewhich IEEEtran.cls
+```
+
+If `/Library/TeX/texbin` is not present in a GUI-launched client's environment, restart the client after installing MacTeX. The server prepends this directory itself when it runs TeX tools.
+
+### Windows — TeX Live 2025
 On Windows 11 if you don't have it yet, you can follow these steps from admin powershell:  
 1. Install/update git
 ```powershell
@@ -118,7 +137,7 @@ rather than from MiKTeX or another TeX distribution on PATH.
 
 ## Installation from Repo
 
-Create or refresh the isolated environment from this repository:
+On Windows, create or refresh the isolated environment from this repository:
 
 ```powershell
 python -m venv .venv
@@ -127,10 +146,23 @@ python -m venv .venv
 
 Dependencies are pinned in `pyproject.toml`; no global Python install is required. The current MCP SDK pin is `mcp==2.0.0` and the test pin is `pytest==8.4.2`.
 
-An editable install also exposes helper console scripts for registration:
+On macOS, use the POSIX virtual-environment path:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install ".[test]"
+```
+
+An editable install also exposes helper console scripts for registration. On Windows:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e .
+```
+
+On macOS:
+
+```bash
+.venv/bin/python -m pip install -e .
 ```
 
 | Script | Scope | Purpose |
@@ -139,9 +171,9 @@ An editable install also exposes helper console scripts for registration:
 | `latex-mcp-vscode` | Project | Generate project-local config for one VS Code repository. |
 | `latex-mcp-install` | User | Register the server in the global user Claude and Codex config. |
 
-Both registration scripts resolve this repository's `.venv` interpreter and `server.py` automatically (override with `--python` / `--server`), and every file they touch is reconciled in place: an existing `latex` entry is replaced rather than duplicated. Pass `--dry-run` to preview.
+Both registration scripts resolve this repository's platform-specific `.venv` interpreter and `server.py` automatically (override with `--python` / `--server`), and every file they touch is reconciled in place: an existing `latex` entry is replaced rather than duplicated. Pass `--dry-run` to preview.
 
-This machine's protected TeX Live tree does not contain a writable `texmf-dist\ls-R` filename database. The server handles that state by configuring read-only Kpathsea disk searches and user-scoped formats/maps. The MCP-local `texmf` directory supplies a minimal US-English format configuration; it does not change manuscript sources.
+On Windows, the protected TeX Live tree may not contain a writable `texmf-dist\ls-R` filename database. The server handles that state by configuring read-only Kpathsea disk searches and user-scoped formats/maps. The MCP-local `texmf` directory supplies a minimal US-English format configuration; it does not change manuscript sources. MacTeX normally manages its own filename database.
 
 ## Tools
 
@@ -172,10 +204,16 @@ C:\MyRepos\Python\LaTeX_MCP\.venv\Scripts\python.exe C:\MyRepos\Python\LaTeX_MCP
 
 The terminal appears idle because it is waiting for MCP JSON-RPC on stdin. Diagnostics go to stderr; stdout is reserved for the protocol.
 
-Run all automated unit, integration, and stdio protocol tests:
+Run all automated unit, integration, and stdio protocol tests on Windows:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
+```
+
+On macOS:
+
+```bash
+.venv/bin/python -m pytest -q
 ```
 
 The realistic IEEE smoke source is `testdata\ieee_smoke\main.tex`. Tests compile it with IEEEtran, algorithms, TikZ, siunitx, microtype, and the rest of the documented package stack, confirm PDF creation, and clean the generated output.
@@ -189,6 +227,13 @@ Run the generator from inside the repository you want to configure, or pass its 
 ```powershell
 latex-mcp-vscode              # configures the current directory
 latex-mcp-vscode C:\MyRepos\Papers\MyPaper
+```
+
+On macOS, use the same installed command with POSIX paths:
+
+```bash
+latex-mcp-vscode
+latex-mcp-vscode ~/Projects/Papers/MyPaper
 ```
 
 It reconciles these local artifacts, upserting a single `latex` entry into each:
@@ -210,7 +255,13 @@ To register the server for all projects at once:
 latex-mcp-install
 ```
 
-It upserts the `latex` entry into `%USERPROFILE%\.claude.json` (`mcpServers`) and `%USERPROFILE%\.codex\config.toml` (`[mcp_servers.latex]`), preserving unrelated servers and settings.
+On macOS:
+
+```bash
+latex-mcp-install
+```
+
+It upserts the `latex` entry into `~/.claude.json` (`mcpServers`) and `~/.codex/config.toml` (`[mcp_servers.latex]`), preserving unrelated servers and settings. On Windows, `~` is the user's `%USERPROFILE%` directory.
 
 ## Claude Code registration (manual reference)
 
@@ -260,7 +311,7 @@ Use latex_build with project_dir="C:\MyRepos\Papers\MyPaper" and main_tex="main.
 
 ## Troubleshooting
 
-- Call `latex_environment` first. Its `pdflatex.path` must be `C:\texlive\2025\bin\windows\pdflatex.exe`, and its version must contain `TeX Live 2025`. A MiKTeX path or version indicates that execution did not come through this server.
+- Call `latex_environment` first. On Windows, its `pdflatex.path` must be under `C:\texlive\2025\bin\windows` and its version must contain `TeX Live 2025`. On macOS, the path should be `/Library/TeX/texbin/pdflatex` (or its resolved MacTeX target) and the distribution should report MacTeX/TeX Live.
 - Use `latex_find_file("package.sty")` to distinguish a missing TeX package from a manuscript error. Package installation is intentionally not an MCP tool; maintain TeX Live separately with deliberate `tlmgr` administration.
 - Review the returned error summary, then open the complete `.log` at the returned `log_path`. MCP responses intentionally truncate large process output.
 - A normal warning that shell escape is disabled confirms the intended security policy. Documents that require external shell commands must use a separately reviewed workflow.
@@ -274,6 +325,13 @@ Pull or edit this single repository, activate no global environment, and run:
 ```powershell
 .\.venv\Scripts\python.exe -m pip install --upgrade ".[test]"
 .\.venv\Scripts\python.exe -m pytest -q
+```
+
+On macOS:
+
+```bash
+.venv/bin/python -m pip install --upgrade ".[test]"
+.venv/bin/python -m pytest -q
 ```
 
 The Claude and Codex registrations use stable absolute paths into this repository, so routine server updates do not require copying files or duplicating configuration in manuscript repositories.

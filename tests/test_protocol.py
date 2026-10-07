@@ -5,6 +5,8 @@ import sys
 from subprocess import PIPE, Popen
 from pathlib import Path
 
+import server
+
 
 ROOT = Path(__file__).parents[1]
 
@@ -86,5 +88,10 @@ def test_stdio_initialize_list_and_call() -> None:
     assert contents[0]["mimeType"] == "text/x-tex"
     assert r"\documentclass[10pt,journal]{IEEEtran}" in contents[0]["text"]
     structured = responses[5]["result"]["structuredContent"]
-    assert structured["success"] is True
-    assert structured["tex_distribution"] == "TeX Live 2025"
+    if server.IS_WINDOWS:
+        assert structured["success"] is True
+        assert structured["tex_distribution"] == "TeX Live 2025"
+    else:
+        assert structured["tex_distribution"] == "MacTeX (TeX Live)"
+        tools_available = server.PDFLATEX.is_file() and server.LATEXMK.is_file() and server.KPSEWHICH.is_file()
+        assert structured["success"] is tools_available

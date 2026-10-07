@@ -1,8 +1,9 @@
-"""Local MCP tools for a deterministic Windows TeX Live 2025 installation."""
+"""Local MCP tools for a deterministic TeX Live/MacTeX installation."""
 
 from __future__ import annotations
 
 import os
+import platform
 import re
 import subprocess
 from pathlib import Path
@@ -11,16 +12,41 @@ from typing import Any
 from mcp.server import MCPServer
 
 
-TEX_LIVE_ROOT = Path(r"C:\texlive\2025")
-TEX_BIN = TEX_LIVE_ROOT / "bin" / "windows"
-PDFLATEX = TEX_BIN / "pdflatex.exe"
-LATEXMK = TEX_BIN / "latexmk.exe"
-KPSEWHICH = TEX_BIN / "kpsewhich.exe"
-TLMGR = TEX_BIN / "tlmgr.bat"
-BIBTEX = TEX_BIN / "bibtex.exe"
-BIBER = TEX_BIN / "biber.exe"
-BUILD_WRAPPER = Path(r"C:\tools\latex\build-latex.ps1")
-POWERSHELL = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+IS_WINDOWS = platform.system() == "Windows"
+
+if IS_WINDOWS:
+    TEX_LIVE_ROOT = Path(r"C:\texlive\2025")
+    TEX_BIN = TEX_LIVE_ROOT / "bin" / "windows"
+    PDFLATEX = TEX_BIN / "pdflatex.exe"
+    LATEXMK = TEX_BIN / "latexmk.exe"
+    KPSEWHICH = TEX_BIN / "kpsewhich.exe"
+    TLMGR = TEX_BIN / "tlmgr.bat"
+    BIBTEX = TEX_BIN / "bibtex.exe"
+    BIBER = TEX_BIN / "biber.exe"
+    BUILD_WRAPPER: Path | None = Path(r"C:\tools\latex\build-latex.ps1")
+    POWERSHELL: Path | None = (
+        Path(os.environ.get("SystemRoot", r"C:\Windows"))
+        / "System32"
+        / "WindowsPowerShell"
+        / "v1.0"
+        / "powershell.exe"
+    )
+    TEX_DISTRIBUTION = "TeX Live 2025"
+else:
+    # MacTeX exposes a stable command-line-tools link here, including when it
+    # is installed with `brew install --cask mactex`. Do not depend on the
+    # versioned directory behind the link.
+    TEX_LIVE_ROOT = Path("/Library/TeX/Distributions")
+    TEX_BIN = Path("/Library/TeX/texbin")
+    PDFLATEX = TEX_BIN / "pdflatex"
+    LATEXMK = TEX_BIN / "latexmk"
+    KPSEWHICH = TEX_BIN / "kpsewhich"
+    TLMGR = TEX_BIN / "tlmgr"
+    BIBTEX = TEX_BIN / "bibtex"
+    BIBER = TEX_BIN / "biber"
+    BUILD_WRAPPER = None
+    POWERSHELL = None
+    TEX_DISTRIBUTION = "MacTeX (TeX Live)"
 SUPPORT_TEXMF = Path(__file__).resolve().parent / "texmf"
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 IEEE_JOURNAL_PREAMBLE = TEMPLATES_DIR / "ieeetran-journal-preamble.tex"
@@ -39,14 +65,18 @@ SERVER_INSTRUCTIONS = (
     "diagrams when available. For new IEEEtran journal manuscripts, use the "
     "latex://templates/ieeetran-journal-preamble.tex resource as the preferred starting point unless repository "
     "or venue guidance overrides it; do not retrofit existing documents solely because the resource exists. "
-    "Builds use the pinned TeX Live 2025 installation, require an explicit project "
+    "Builds use the platform's configured TeX Live installation, require an explicit project "
     "directory, and always disable shell escape."
 )
 
 
 def _tex_env() -> dict[str, str]:
-    """Return an environment that always selects TeX Live 2025."""
+    """Return an environment that selects the configured TeX distribution."""
     env = os.environ.copy()
+    if not IS_WINDOWS:
+        env["PATH"] = str(TEX_BIN) + os.pathsep + env.get("PATH", "")
+        return env
+
     if not env.get("SystemRoot"):
         env["SystemRoot"] = r"C:\Windows"
     if not env.get("WINDIR"):
@@ -141,22 +171,40 @@ def _version(path: Path) -> dict[str, Any]:
     }
 
 
+def _filename_database_available() -> bool:
+    """Report whether Kpathsea can resolve an ``ls-R`` database."""
+    if IS_WINDOWS:
+        return (TEX_LIVE_ROOT / "texmf-dist" / "ls-R").is_file()
+    if not KPSEWHICH.is_file():
+        return False
+    try:
+        result = _run([str(KPSEWHICH), "ls-R"], timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and any(
+        Path(line.strip()).is_file() for line in result.stdout.splitlines() if line.strip()
+    )
+
+
 def latex_environment_impl() -> dict[str, Any]:
     """Implementation behind the MCP environment tool."""
     return {
         "success": PDFLATEX.is_file() and LATEXMK.is_file() and KPSEWHICH.is_file(),
         "tex_live_root": str(TEX_LIVE_ROOT),
         "binary_directory": str(TEX_BIN),
-        "tex_distribution": "TeX Live 2025",
+        "tex_distribution": TEX_DISTRIBUTION,
         "pdflatex": _version(PDFLATEX),
         "latexmk": _version(LATEXMK),
         "tlmgr": _version(TLMGR),
         "kpsewhich_path": str(KPSEWHICH),
         "bibtex": {"available": BIBTEX.is_file(), "path": str(BIBTEX)},
         "biber": {"available": BIBER.is_file(), "path": str(BIBER)},
-        "build_wrapper": {"available": BUILD_WRAPPER.is_file(), "path": str(BUILD_WRAPPER)},
-        "filename_database_available": (TEX_LIVE_ROOT / "texmf-dist" / "ls-R").is_file(),
-        "path_policy": "Explicit TeX Live 2025 executables; TeX Live bin prepended for child processes",
+        "build_wrapper": {
+            "available": BUILD_WRAPPER is not None and BUILD_WRAPPER.is_file(),
+            "path": str(BUILD_WRAPPER) if BUILD_WRAPPER else None,
+        },
+        "filename_database_available": _filename_database_available(),
+        "path_policy": f"Explicit {TEX_DISTRIBUTION} executables; TeX bin directory prepended for child processes",
     }
 
 
@@ -254,6 +302,20 @@ def _diagnostics(log_text: str, process_text: str) -> tuple[list[str], list[str]
 
 
 def _wrapper_command(project: Path, main_relative: str, action: str) -> list[str]:
+    if not IS_WINDOWS:
+        if action == "clean":
+            return [str(LATEXMK), "-C", "-no-shell-escape", main_relative]
+        return [
+            str(LATEXMK),
+            "-pdf",
+            "-interaction=nonstopmode",
+            "-file-line-error",
+            "-halt-on-error",
+            "-no-shell-escape",
+            "-synctex=1",
+            f"-pdflatex={PDFLATEX} %O %S",
+            main_relative,
+        ]
     return [
         str(POWERSHELL),
         "-NoLogo",
@@ -279,8 +341,10 @@ def latex_build_impl(project_dir: str, main_tex: str = "main.tex", clean_first: 
     main, error = _resolve_main(project, main_tex)
     if error or main is None:
         return {"success": False, "exit_code": None, "project_dir": str(project), "main_tex": main_tex, "error": error}
-    if not BUILD_WRAPPER.is_file():
+    if IS_WINDOWS and (BUILD_WRAPPER is None or not BUILD_WRAPPER.is_file()):
         return {"success": False, "exit_code": None, "project_dir": str(project), "main_tex": str(main), "error": f"build wrapper not found at {BUILD_WRAPPER}"}
+    if not LATEXMK.is_file() or not PDFLATEX.is_file():
+        return {"success": False, "exit_code": None, "project_dir": str(project), "main_tex": str(main), "error": f"required TeX tools were not found under {TEX_BIN}"}
     relative = str(main.relative_to(project))
     if clean_first:
         try:
@@ -325,7 +389,7 @@ def latex_build_impl(project_dir: str, main_tex: str = "main.tex", clean_first: 
         "main_tex": relative,
         "pdf_path": str(pdf_path) if pdf_path.is_file() else None,
         "log_path": str(log_path) if log_path.is_file() else None,
-        "backend": str(BUILD_WRAPPER),
+        "backend": str(BUILD_WRAPPER) if BUILD_WRAPPER else str(LATEXMK),
         "latexmk_path": str(LATEXMK),
         "pdflatex_path": str(PDFLATEX),
         "stdout": _bounded(stdout.strip()),
@@ -343,8 +407,10 @@ def latex_clean_impl(project_dir: str, main_tex: str = "main.tex") -> dict[str, 
     main, error = _resolve_main(project, main_tex)
     if error or main is None:
         return {"success": False, "exit_code": None, "project_dir": str(project), "main_tex": main_tex, "error": error}
-    if not BUILD_WRAPPER.is_file():
+    if IS_WINDOWS and (BUILD_WRAPPER is None or not BUILD_WRAPPER.is_file()):
         return {"success": False, "exit_code": None, "project_dir": str(project), "main_tex": main_tex, "error": f"build wrapper not found at {BUILD_WRAPPER}"}
+    if not LATEXMK.is_file():
+        return {"success": False, "exit_code": None, "project_dir": str(project), "main_tex": main_tex, "error": f"latexmk was not found under {TEX_BIN}"}
     relative = str(main.relative_to(project))
     try:
         result = _run(_wrapper_command(project, relative, "clean"), cwd=project)
@@ -355,7 +421,7 @@ def latex_clean_impl(project_dir: str, main_tex: str = "main.tex") -> dict[str, 
         "exit_code": result.returncode,
         "project_dir": str(project),
         "main_tex": relative,
-        "backend": str(BUILD_WRAPPER),
+        "backend": str(BUILD_WRAPPER) if BUILD_WRAPPER else str(LATEXMK),
         "stdout": _bounded(result.stdout.strip()),
         "stderr": _bounded(result.stderr.strip()),
         "error": None if result.returncode == 0 else "LatexMk clean failed",
@@ -388,7 +454,7 @@ def ieeetran_journal_preamble() -> str:
 
 @mcp.tool()
 def latex_environment() -> dict[str, Any]:
-    """Report exact TeX Live 2025 binaries, versions, and supporting tools."""
+    """Report exact platform TeX binaries, versions, and supporting tools."""
     return latex_environment_impl()
 
 

@@ -18,14 +18,16 @@ def agents_section() -> str:
 ## LaTeX MCP server
 
 This repository is configured to use the local `latex` MCP server for
-compiling and inspecting LaTeX. The server invokes a pinned TeX Live 2025
-toolchain, never enables shell escape, and never installs packages.
+compiling and inspecting LaTeX. The server invokes the configured TeX Live
+(Windows) or MacTeX (macOS) toolchain, never enables shell escape, and never
+installs packages.
 
 ### Tools
 
-- `latex_environment` — report the exact TeX Live binaries and versions. Call
-  this first when a build behaves unexpectedly; `pdflatex.path` must be under
-  `C:\\texlive\\2025\\bin\\windows`.
+- `latex_environment` — report the exact TeX binaries and versions. Call this
+  first when a build behaves unexpectedly; Windows paths are under
+  `C:\\texlive\\2025\\bin\\windows`, while macOS paths use
+  `/Library/TeX/texbin`.
 - `latex_find_file` — resolve a simple TeX filename (for example
   `IEEEtran.cls` or `siunitx.sty`) to distinguish a missing package from a
   source error.

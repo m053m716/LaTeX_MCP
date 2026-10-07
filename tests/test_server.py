@@ -34,15 +34,23 @@ def test_ieeetran_preamble_resource_matches_checked_in_template() -> None:
 
 def test_environment_detection_uses_tex_live_2025() -> None:
     result = server.latex_environment_impl()
-    assert result["success"] is True
-    assert result["tex_distribution"] == "TeX Live 2025"
-    assert result["binary_directory"] == r"C:\texlive\2025\bin\windows"
-    assert "TeX Live 2025" in result["pdflatex"]["version"]
+    if server.IS_WINDOWS:
+        assert result["success"] is True
+        assert result["tex_distribution"] == "TeX Live 2025"
+        assert result["binary_directory"] == r"C:\texlive\2025\bin\windows"
+        assert "TeX Live 2025" in result["pdflatex"]["version"]
+    else:
+        assert result["binary_directory"] == "/Library/TeX/texbin"
+        assert result["tex_distribution"] == "MacTeX (TeX Live)"
 
 
 def test_tex_environment_restores_windir_for_tex_live_launcher(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    if not server.IS_WINDOWS:
+        env = server._tex_env()
+        assert env["PATH"].split(":", 1)[0] == "/Library/TeX/texbin"
+        return
     monkeypatch.delenv("WINDIR", raising=False)
     monkeypatch.setenv("SystemRoot", r"C:\Windows")
     env = server._tex_env()
@@ -51,10 +59,15 @@ def test_tex_environment_restores_windir_for_tex_live_launcher(
 
 @pytest.mark.parametrize("filename", ["IEEEtran.cls", "tikz.sty"])
 def test_find_installed_file(filename: str) -> None:
+    if not server.KPSEWHICH.is_file():
+        pytest.skip("configured TeX distribution is not installed")
     result = server.latex_find_file_impl(filename)
     assert result["success"] is True
     assert result["found"] is True
-    assert result["path"].lower().startswith("c:/texlive/2025/")
+    if server.IS_WINDOWS:
+        assert result["path"].lower().startswith("c:/texlive/2025/")
+    else:
+        assert "/" in result["path"]
 
 
 def test_find_missing_file() -> None:
@@ -104,6 +117,8 @@ def test_subprocess_is_never_shell_based() -> None:
 
 
 def test_build_and_clean_smoke_project() -> None:
+    if not server.LATEXMK.is_file() or not server.PDFLATEX.is_file():
+        pytest.skip("configured TeX distribution is not installed")
     smoke_source = (SMOKE_DIR / "main.tex").read_text(encoding="utf-8")
     assert r"\input{../../templates/ieeetran-journal-preamble.tex}" in smoke_source
     build = server.latex_build_impl(str(SMOKE_DIR), clean_first=True)
