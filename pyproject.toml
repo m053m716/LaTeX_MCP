@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "latex-mcp"
-version = "0.3.3"
-description = "Local stdio MCP server for TeX Live on Windows and MacTeX on macOS"
+version = "1.0.0"
+description = "Local stdio MCP server for a pinned Windows TeX Live 2025 toolchain"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "mcp==2.0.0",
+    "mcp>=1.29.0,<2",
 ]
 
 [project.scripts]
@@ -34,3 +34,13 @@ py-modules = [
     "latex_mcp_vscode",
     "latex_mcp_install",
 ]
+
+[tool.setuptools.data-files]
+"share/latex-mcp/skill" = ["skills/latex-mcp/SKILL.md"]
+"share/latex-mcp/skill/agents" = ["skills/latex-mcp/agents/openai.yaml"]
+"share/latex-mcp/skill/assets" = [
+    "skills/latex-mcp/assets/latex-mcp.png",
+    "skills/latex-mcp/assets/latex-mcp-96.png",
+]
+"share/latex-mcp/agent-skills/muse" = [".agents/skills/latex-mcp/SKILL.md"]
+"share/latex-mcp/agent-skills/claude" = [".claude/skills/latex-mcp/SKILL.md"]

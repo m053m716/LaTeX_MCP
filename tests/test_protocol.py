@@ -70,6 +70,11 @@ def test_stdio_initialize_list_and_call() -> None:
     assert return_code == 0, stderr
 
     assert responses[1]["result"]["serverInfo"]["name"] == "latex"
+    icons = responses[1]["result"]["serverInfo"]["icons"]
+    assert len(icons) == 1
+    assert icons[0]["mimeType"] == "image/png"
+    assert icons[0]["sizes"] == ["96x96"]
+    assert icons[0]["src"].startswith("data:image/png;base64,")
     instructions = responses[1]["result"]["instructions"]
     assert "technical manuscript workflows" in instructions
     assert "graphviz MCP server" in instructions

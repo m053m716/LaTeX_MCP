@@ -1,0 +1,17 @@
+interface:
+  display_name: "LaTeX MCP"
+  short_description: "Compile and validate LaTeX projects with TeX Live or MacTeX"
+  icon_small: "./assets/latex-mcp-96.png"
+  icon_large: "./assets/latex-mcp.png"
+  brand_color: "#6557E8"
+  default_prompt: "Use $latex-mcp to inspect and compile the current LaTeX project."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "latex"
+      description: "LaTeX MCP server for TeX environment inspection, package lookup, builds, and cleanup"
+      transport: "stdio"
+
+policy:
+  allow_implicit_invocation: true

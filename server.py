@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import base64
 import os
 import platform
 import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
-from mcp.server import MCPServer
+import anyio
+from mcp.server.fastmcp import FastMCP
+from mcp.types import Icon
 
 
 IS_WINDOWS = platform.system() == "Windows"
@@ -48,6 +52,7 @@ else:
     POWERSHELL = None
     TEX_DISTRIBUTION = "MacTeX (TeX Live)"
 SUPPORT_TEXMF = Path(__file__).resolve().parent / "texmf"
+SERVER_ROOT = Path(__file__).resolve().parent
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 IEEE_JOURNAL_PREAMBLE = TEMPLATES_DIR / "ieeetran-journal-preamble.tex"
 
@@ -55,6 +60,7 @@ PROCESS_TIMEOUT_SECONDS = 300
 MAX_OUTPUT_CHARS = 16_000
 MAX_LOG_CHARS = 128_000
 SAFE_FILENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+@-]*$")
+_ENVIRONMENT_CACHE: dict[str, Any] | None = None
 
 SERVER_INSTRUCTIONS = (
     "Use this server for LaTeX compilation, validation, package lookup, and technical manuscript workflows. "
@@ -68,6 +74,27 @@ SERVER_INSTRUCTIONS = (
     "Builds use the platform's configured TeX Live installation, require an explicit project "
     "directory, and always disable shell escape."
 )
+
+
+def _mcp_icons() -> list[Icon]:
+    """Advertise the packaged LaTeX MCP icon as a client-readable data URI."""
+    candidates = (
+        SERVER_ROOT / "skills" / "latex-mcp" / "assets" / "latex-mcp-96.png",
+        Path(sys.prefix) / "share" / "latex-mcp" / "skill" / "assets" / "latex-mcp-96.png",
+    )
+    for path in candidates:
+        try:
+            encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+        except OSError:
+            continue
+        return [
+            Icon(
+                src=f"data:image/png;base64,{encoded}",
+                mimeType="image/png",
+                sizes=["96x96"],
+            )
+        ]
+    return []
 
 
 def _tex_env() -> dict[str, str]:
@@ -428,11 +455,7 @@ def latex_clean_impl(project_dir: str, main_tex: str = "main.tex") -> dict[str, 
     }
 
 
-mcp = MCPServer(
-    "latex",
-    version="0.2.0",
-    instructions=SERVER_INSTRUCTIONS,
-)
+mcp = FastMCP("latex", instructions=SERVER_INSTRUCTIONS, icons=_mcp_icons())
 
 
 def ieeetran_journal_preamble_impl() -> str:
@@ -453,31 +476,35 @@ def ieeetran_journal_preamble() -> str:
 
 
 @mcp.tool()
-def latex_environment() -> dict[str, Any]:
-    """Report exact platform TeX binaries, versions, and supporting tools."""
-    return latex_environment_impl()
+async def latex_environment() -> dict[str, Any]:
+    """Report the TeX environment snapshot captured when the server started."""
+    if _ENVIRONMENT_CACHE is not None:
+        return _ENVIRONMENT_CACHE
+    return await anyio.to_thread.run_sync(latex_environment_impl)
 
 
 @mcp.tool()
-def latex_find_file(filename: str) -> dict[str, Any]:
+async def latex_find_file(filename: str) -> dict[str, Any]:
     """Resolve a simple TeX package or class filename with TeX Live kpsewhich."""
-    return latex_find_file_impl(filename)
+    return await anyio.to_thread.run_sync(latex_find_file_impl, filename)
 
 
 @mcp.tool()
-def latex_build(project_dir: str = "", main_tex: str = "main.tex", clean_first: bool = False) -> dict[str, Any]:
+async def latex_build(project_dir: str = "", main_tex: str = "main.tex", clean_first: bool = False) -> dict[str, Any]:
     """Build a project with pdfLaTeX/LatexMk, no shell escape, and bounded diagnostics."""
-    return latex_build_impl(project_dir, main_tex, clean_first)
+    return await anyio.to_thread.run_sync(latex_build_impl, project_dir, main_tex, clean_first)
 
 
 @mcp.tool()
-def latex_clean(project_dir: str = "", main_tex: str = "main.tex") -> dict[str, Any]:
+async def latex_clean(project_dir: str = "", main_tex: str = "main.tex") -> dict[str, Any]:
     """Remove only normal LatexMk-generated products for the selected main file."""
-    return latex_clean_impl(project_dir, main_tex)
+    return await anyio.to_thread.run_sync(latex_clean_impl, project_dir, main_tex)
 
 
 def main() -> None:
     """Console entry point: run the stdio MCP server."""
+    global _ENVIRONMENT_CACHE
+    _ENVIRONMENT_CACHE = latex_environment_impl()
     mcp.run(transport="stdio")
 
 

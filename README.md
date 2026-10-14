@@ -144,7 +144,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install ".[test]"
 ```
 
-Dependencies are pinned in `pyproject.toml`; no global Python install is required. The current MCP SDK pin is `mcp==2.0.0` and the test pin is `pytest==8.4.2`.
+Dependencies are pinned in `pyproject.toml`; no global Python install is required. The MCP SDK range is `mcp>=1.29.0,<2` for the FastMCP server and icon metadata API, and the test pin is `pytest==8.4.2`.
 
 On macOS, use the POSIX virtual-environment path:
 
@@ -185,6 +185,20 @@ On Windows, the protected TeX Live tree may not contain a writable `texmf-dist\l
 | `latex_clean` | `project_dir`, `main_tex="main.tex"` | Runs LatexMk `-C` for the selected main file and removes only standard generated products. |
 
 `main_tex` must resolve to a `.tex` file inside `project_dir`. Absolute paths, option-like names, missing files, and traversal outside the project are rejected. Subprocesses use argument arrays with `shell=False`.
+
+## Agent skill package and icon
+
+The repository includes the `latex-mcp` skill in the formats used by OpenAI,
+Muse, and Claude workflows:
+
+- `skills/latex-mcp/` is the canonical skill and OpenAI metadata package.
+- `.agents/skills/latex-mcp/SKILL.md` is the Muse-compatible mirror.
+- `.claude/skills/latex-mcp/SKILL.md` is the Claude Code mirror.
+
+The skill package includes 512×512 and 96×96 PNG assets. The stdio
+initialization handshake advertises the 96×96 asset as a PNG data URI through
+the FastMCP `mcp` instance, so compatible clients can display the LaTeX MCP
+icon without resolving a local filesystem path.
 
 ## Resources
 

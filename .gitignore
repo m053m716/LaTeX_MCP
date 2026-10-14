@@ -17,6 +17,11 @@ testdata/ieee_smoke/*.synctex.gz
 
 # Agentic workflow files
 .mcp.json
-.claude
+.claude/*
+!.claude/
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/latex-mcp/
+!.claude/skills/latex-mcp/SKILL.md
 .codex
 .vscode
