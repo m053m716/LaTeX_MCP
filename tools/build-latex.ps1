@@ -1,8 +1,13 @@
+# Usage:
+#   build-latex.ps1 -ProjectDir C:\proj                      # main.tex, or the single root .tex with \documentclass
+#   build-latex.ps1 -ProjectDir C:\proj -Main transport_technical_note.tex
+#   build-latex.ps1 -ProjectDir C:\proj -Main transport_technical_note    # .tex is appended
+#   build-latex.ps1 -ProjectDir C:\proj\transport_technical_note.tex      # directory and main file in one path
 param(
     [Parameter(Mandatory=$true)]
     [string]$ProjectDir,
 
-    [string]$Main = "main.tex",
+    [string]$Main = "",
 
     [ValidateSet("build", "clean")]
     [string]$Action = "build"
@@ -22,6 +27,59 @@ if (!(Test-Path -LiteralPath $PdfLatex)) {
 }
 
 $ProjectDir = (Resolve-Path -LiteralPath $ProjectDir).Path
+
+# A .tex file given as ProjectDir supplies both the directory and the main file.
+if (Test-Path -LiteralPath $ProjectDir -PathType Leaf) {
+    if ([System.IO.Path]::GetExtension($ProjectDir) -ne ".tex") {
+        throw "ProjectDir must be a directory or a .tex file: $ProjectDir"
+    }
+    if ([string]::IsNullOrWhiteSpace($Main)) {
+        $Main = Split-Path -Leaf $ProjectDir
+    }
+    $ProjectDir = Split-Path -Parent $ProjectDir
+}
+
+function Resolve-MainFile {
+    param([string]$Dir, [string]$Requested)
+
+    if ([string]::IsNullOrWhiteSpace($Requested)) {
+        if (Test-Path -LiteralPath (Join-Path $Dir "main.tex") -PathType Leaf) {
+            return "main.tex"
+        }
+        # No main.tex: use the single top-level .tex file that declares a document class.
+        $candidates = @(Get-ChildItem -LiteralPath $Dir -Filter *.tex -File |
+            Where-Object { Select-String -LiteralPath $_.FullName -Pattern '^\s*\\documentclass' -Quiet })
+        if ($candidates.Count -eq 1) {
+            return $candidates[0].Name
+        }
+        if ($candidates.Count -eq 0) {
+            throw "No main.tex and no top-level .tex file containing \documentclass in $Dir. Pass -Main <file>.tex."
+        }
+        $names = ($candidates | ForEach-Object Name) -join ", "
+        throw "No main.tex and several candidate main files in ${Dir}: $names. Pass -Main <file>.tex."
+    }
+
+    $candidate = $Requested.Trim()
+    if ([System.IO.Path]::GetExtension($candidate) -eq "") {
+        $candidate = "$candidate.tex"
+    }
+    $full = if ([System.IO.Path]::IsPathRooted($candidate)) { $candidate } else { Join-Path $Dir $candidate }
+    if (!(Test-Path -LiteralPath $full -PathType Leaf)) {
+        throw "Main file not found: $full"
+    }
+    $full = (Resolve-Path -LiteralPath $full).Path
+
+    # latexmk runs inside the project directory, so pass a path relative to it.
+    $prefix = $Dir.TrimEnd("\") + "\"
+    if (!$full.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Main file $full is outside the project directory $Dir"
+    }
+    return $full.Substring($prefix.Length)
+}
+
+$Main = Resolve-MainFile -Dir $ProjectDir -Requested $Main
+Write-Host "build-latex: project '$ProjectDir', main file '$Main'"
+
 Push-Location $ProjectDir
 
 try {

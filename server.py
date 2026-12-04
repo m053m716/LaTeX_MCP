@@ -265,27 +265,77 @@ def latex_find_file_impl(filename: str) -> dict[str, Any]:
     }
 
 
-def _resolve_project(project_dir: str) -> tuple[Path | None, str | None]:
+DOCUMENTCLASS_LINE = re.compile(r"^\s*\\documentclass", re.IGNORECASE | re.MULTILINE)
+
+
+def _resolve_project(project_dir: str) -> tuple[Path | None, str | None, str | None]:
+    """Resolve ``project_dir`` to a directory.
+
+    A ``.tex`` file is also accepted; it supplies both the project directory
+    (its parent) and the main file (its name), matching ``build-latex.ps1``.
+    Returns ``(project, implied_main, error)``.
+    """
     candidate = project_dir.strip() if isinstance(project_dir, str) else ""
     if not candidate:
         candidate = os.environ.get("CLAUDE_PROJECT_DIR", "").strip()
     if not candidate:
-        return None, "project_dir is required (or set CLAUDE_PROJECT_DIR)"
+        return None, None, "project_dir is required (or set CLAUDE_PROJECT_DIR)"
     try:
         project = Path(candidate).expanduser().resolve(strict=True)
     except (OSError, RuntimeError) as exc:
-        return None, f"project_dir does not resolve to an existing directory: {exc}"
+        return None, None, f"project_dir does not resolve to an existing directory or .tex file: {exc}"
+    if project.is_file():
+        if project.suffix.lower() != ".tex":
+            return None, None, f"project_dir must be a directory or a .tex file: {project}"
+        return project.parent, project.name, None
     if not project.is_dir():
-        return None, f"project_dir is not a directory: {project}"
-    return project, None
+        return None, None, f"project_dir is not a directory: {project}"
+    return project, None, None
+
+
+def _detect_main(project: Path) -> tuple[Path | None, str | None]:
+    """Select ``main.tex``, else the single top-level ``.tex`` with ``\\documentclass``."""
+    default = project / "main.tex"
+    if default.is_file():
+        return default.resolve(), None
+    candidates = []
+    for path in sorted(project.glob("*.tex")):
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if DOCUMENTCLASS_LINE.search(text):
+            candidates.append(path)
+    if len(candidates) == 1:
+        return candidates[0].resolve(), None
+    if not candidates:
+        return None, (
+            f"No main.tex and no top-level .tex file containing \\documentclass in {project}. "
+            "Pass main_tex=<file>.tex."
+        )
+    names = ", ".join(path.name for path in candidates)
+    return None, f"No main.tex and several candidate main files in {project}: {names}. Pass main_tex=<file>.tex."
 
 
 def _resolve_main(project: Path, main_tex: str, *, must_exist: bool = True) -> tuple[Path | None, str | None]:
-    if not isinstance(main_tex, str) or not main_tex.strip():
-        return None, "main_tex must be a non-empty relative path"
-    supplied = Path(main_tex)
-    if supplied.is_absolute() or main_tex.lstrip().startswith("-"):
-        return None, "main_tex must be a relative path inside project_dir"
+    """Resolve the main file inside ``project``.
+
+    An empty ``main_tex`` selects the main file automatically. A name without
+    an extension gets ``.tex`` appended, so ``"paper"`` selects ``paper.tex``
+    and builds ``paper.pdf``.
+    """
+    if main_tex is None or (isinstance(main_tex, str) and not main_tex.strip()):
+        return _detect_main(project)
+    if not isinstance(main_tex, str):
+        return None, "main_tex must be a path to a .tex file inside project_dir"
+    requested = main_tex.strip()
+    if requested.startswith("-"):
+        return None, "main_tex must be a path inside project_dir, not an option"
+    supplied = Path(requested)
+    if supplied.suffix == "":
+        supplied = supplied.with_name(supplied.name + ".tex")
     try:
         resolved = (project / supplied).resolve(strict=must_exist)
     except (OSError, RuntimeError) as exc:
@@ -299,6 +349,19 @@ def _resolve_main(project: Path, main_tex: str, *, must_exist: bool = True) -> t
     if resolved.suffix.lower() != ".tex":
         return None, "main_tex must name a .tex file"
     return resolved, None
+
+
+def _resolve_target(project_dir: str, main_tex: str) -> tuple[Path | None, Path | None, str | None]:
+    """Resolve ``(project, main, error)`` from the tool arguments."""
+    project, implied_main, error = _resolve_project(project_dir)
+    if error or project is None:
+        return None, None, error
+    if implied_main is not None and (not isinstance(main_tex, str) or not main_tex.strip()):
+        main_tex = implied_main
+    main, error = _resolve_main(project, main_tex)
+    if error or main is None:
+        return project, None, error
+    return project, main, None
 
 
 def _read_log_tail(log_path: Path) -> str:
@@ -361,13 +424,16 @@ def _wrapper_command(project: Path, main_relative: str, action: str) -> list[str
     ]
 
 
-def latex_build_impl(project_dir: str, main_tex: str = "main.tex", clean_first: bool = False) -> dict[str, Any]:
-    project, error = _resolve_project(project_dir)
-    if error or project is None:
-        return {"success": False, "exit_code": None, "project_dir": project_dir, "main_tex": main_tex, "error": error}
-    main, error = _resolve_main(project, main_tex)
-    if error or main is None:
-        return {"success": False, "exit_code": None, "project_dir": str(project), "main_tex": main_tex, "error": error}
+def latex_build_impl(project_dir: str, main_tex: str = "", clean_first: bool = False) -> dict[str, Any]:
+    project, main, error = _resolve_target(project_dir, main_tex)
+    if error or project is None or main is None:
+        return {
+            "success": False,
+            "exit_code": None,
+            "project_dir": str(project) if project else project_dir,
+            "main_tex": main_tex,
+            "error": error,
+        }
     if IS_WINDOWS and (BUILD_WRAPPER is None or not BUILD_WRAPPER.is_file()):
         return {"success": False, "exit_code": None, "project_dir": str(project), "main_tex": str(main), "error": f"build wrapper not found at {BUILD_WRAPPER}"}
     if not LATEXMK.is_file() or not PDFLATEX.is_file():
@@ -427,13 +493,16 @@ def latex_build_impl(project_dir: str, main_tex: str = "main.tex", clean_first: 
     }
 
 
-def latex_clean_impl(project_dir: str, main_tex: str = "main.tex") -> dict[str, Any]:
-    project, error = _resolve_project(project_dir)
-    if error or project is None:
-        return {"success": False, "exit_code": None, "project_dir": project_dir, "main_tex": main_tex, "error": error}
-    main, error = _resolve_main(project, main_tex)
-    if error or main is None:
-        return {"success": False, "exit_code": None, "project_dir": str(project), "main_tex": main_tex, "error": error}
+def latex_clean_impl(project_dir: str, main_tex: str = "") -> dict[str, Any]:
+    project, main, error = _resolve_target(project_dir, main_tex)
+    if error or project is None or main is None:
+        return {
+            "success": False,
+            "exit_code": None,
+            "project_dir": str(project) if project else project_dir,
+            "main_tex": main_tex,
+            "error": error,
+        }
     if IS_WINDOWS and (BUILD_WRAPPER is None or not BUILD_WRAPPER.is_file()):
         return {"success": False, "exit_code": None, "project_dir": str(project), "main_tex": main_tex, "error": f"build wrapper not found at {BUILD_WRAPPER}"}
     if not LATEXMK.is_file():
@@ -490,14 +559,24 @@ async def latex_find_file(filename: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-async def latex_build(project_dir: str = "", main_tex: str = "main.tex", clean_first: bool = False) -> dict[str, Any]:
-    """Build a project with pdfLaTeX/LatexMk, no shell escape, and bounded diagnostics."""
+async def latex_build(project_dir: str = "", main_tex: str = "", clean_first: bool = False) -> dict[str, Any]:
+    """Build a project with pdfLaTeX/LatexMk, no shell escape, and bounded diagnostics.
+
+    project_dir is a directory, or a .tex file that names both the directory and
+    the main file. main_tex is a path relative to the project (".tex" may be
+    omitted); when empty, main.tex is used, else the single top-level .tex file
+    containing \\documentclass. The PDF is named after the main file, for
+    example paper.tex -> paper.pdf, and is returned as pdf_path.
+    """
     return await anyio.to_thread.run_sync(latex_build_impl, project_dir, main_tex, clean_first)
 
 
 @mcp.tool()
-async def latex_clean(project_dir: str = "", main_tex: str = "main.tex") -> dict[str, Any]:
-    """Remove only normal LatexMk-generated products for the selected main file."""
+async def latex_clean(project_dir: str = "", main_tex: str = "") -> dict[str, Any]:
+    """Remove only normal LatexMk-generated products for the selected main file.
+
+    project_dir and main_tex select the main file the same way as latex_build.
+    """
     return await anyio.to_thread.run_sync(latex_clean_impl, project_dir, main_tex)
 
 

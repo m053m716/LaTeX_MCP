@@ -19,9 +19,14 @@ macOS, and always disables shell escape.
 2. Use `latex_find_file` to check whether a class or package is installed before
    diagnosing a manuscript error. Pass only a simple filename such as
    `IEEEtran.cls` or `amsmath.sty`.
-3. Use `latex_build` with an explicit absolute `project_dir` and the relative
-   `main_tex` path. Set `clean_first=true` when stale generated products may
-   affect the build.
+3. Use `latex_build` with an explicit absolute `project_dir`. Pass `main_tex`
+   when the main file is not `main.tex`, for example
+   `main_tex="transport_technical_note"` (`.tex` is optional), or pass that
+   `.tex` file itself as `project_dir`. With `main_tex` empty, the server uses
+   `main.tex`, else the single top-level `.tex` file containing
+   `\documentclass`. The PDF is named after the main file and returned as
+   `pdf_path`. Set `clean_first=true` when stale generated products may affect
+   the build.
 4. Inspect `success`, `errors`, `warnings`, `stdout`, and `stderr`. If the build
    fails, open the complete log at the returned `log_path`; MCP output is
    intentionally bounded.
@@ -30,9 +35,9 @@ macOS, and always disables shell escape.
 
 ## Safety and project boundaries
 
-- `project_dir` must be an existing directory, and `main_tex` must resolve to a
-  `.tex` file inside it.
-- Do not pass absolute or traversal paths as `main_tex`.
+- `project_dir` must be an existing directory or `.tex` file, and `main_tex`
+  must resolve to a `.tex` file inside the project directory.
+- Do not pass traversal paths or option-like values as `main_tex`.
 - Do not assume package installation is available through MCP; maintain TeX
   packages separately with deliberate TeX distribution administration.
 - Preserve repository and venue conventions. The IEEEtran preamble resource is
@@ -65,6 +70,7 @@ project:
 
 ```text
 Use latex_build with project_dir="C:\\MyRepos\\Papers\\MyPaper" and main_tex="main.tex".
+Use latex_build with project_dir="C:\\MyRepos\\Papers\\MyPaper\\transport_technical_note.tex".
 ```
 
 interface:

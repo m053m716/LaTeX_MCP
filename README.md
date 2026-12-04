@@ -181,10 +181,16 @@ On Windows, the protected TeX Live tree may not contain a writable `texmf-dist\l
 | --- | --- | --- |
 | `latex_environment` | None | Reports exact TeX Live roots, binary paths, versions, BibTeX/Biber availability, wrapper availability, and filename-database state. |
 | `latex_find_file` | `filename` | Resolves a simple TeX filename using the explicit TeX Live `kpsewhich.exe`; paths and option-like input are rejected. |
-| `latex_build` | `project_dir`, `main_tex="main.tex"`, `clean_first=false` | Runs the known wrapper with pdfLaTeX/LatexMk, noninteractive file/line errors, halt-on-error, SyncTeX, and no shell escape. Output is bounded; the full `.log` remains beside the manuscript. |
-| `latex_clean` | `project_dir`, `main_tex="main.tex"` | Runs LatexMk `-C` for the selected main file and removes only standard generated products. |
+| `latex_build` | `project_dir`, `main_tex=""`, `clean_first=false` | Runs the known wrapper with pdfLaTeX/LatexMk, noninteractive file/line errors, halt-on-error, SyncTeX, and no shell escape. The PDF is named after the main file (`paper.tex` produces `paper.pdf`) and is returned as `pdf_path`. Output is bounded; the full `.log` remains beside the manuscript. |
+| `latex_clean` | `project_dir`, `main_tex=""` | Runs LatexMk `-C` for the selected main file and removes only standard generated products. |
 
-`main_tex` must resolve to a `.tex` file inside `project_dir`. Absolute paths, option-like names, missing files, and traversal outside the project are rejected. Subprocesses use argument arrays with `shell=False`.
+The main file is selected the same way as in `build-latex.ps1`:
+
+- `project_dir` is a directory, or a `.tex` file that supplies both the directory and the main file (for example `project_dir="C:\proj\transport_technical_note.tex"`).
+- `main_tex` is a path relative to the project directory, or an absolute path inside it. The `.tex` extension may be omitted (`main_tex="transport_technical_note"`).
+- When `main_tex` is empty, `main.tex` is used if it exists; otherwise the single top-level `.tex` file containing `\documentclass` is used. Zero or several candidates produce an error that lists them.
+
+Option-like names, non-`.tex` files, missing files, and traversal outside the project are rejected. The server passes the resolved main file to the wrapper explicitly. Subprocesses use argument arrays with `shell=False`.
 
 ## Agent skill package and icon
 
@@ -321,6 +327,7 @@ For a precise call, provide the project path:
 
 ```text
 Use latex_build with project_dir="C:\MyRepos\Papers\MyPaper" and main_tex="main.tex".
+Use latex_build with project_dir="C:\MyRepos\Papers\MyPaper\transport_technical_note.tex".
 ```
 
 ## Troubleshooting

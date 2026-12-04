@@ -32,7 +32,11 @@ installs packages.
   `IEEEtran.cls` or `siunitx.sty`) to distinguish a missing package from a
   source error.
 - `latex_build` — build with pdfLaTeX/LatexMk. Pass an explicit absolute
-  `project_dir` and the relative `main_tex`. Inspect the returned `errors`
+  `project_dir` and, when the main file is not `main.tex`, the relative
+  `main_tex` (`.tex` optional); a `.tex` file may also be passed as
+  `project_dir`. With `main_tex` empty, `main.tex` is used, else the single
+  top-level `.tex` file containing `\\documentclass`. The PDF is named after
+  the main file and returned as `pdf_path`. Inspect the returned `errors`
   and `warnings`; the full log stays at `log_path`.
 - `latex_clean` — remove only standard LatexMk-generated products.
 
